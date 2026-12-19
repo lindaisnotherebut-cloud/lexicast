@@ -2,6 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Episode, VocabItem } from '../types';
 import { createCoverCanvas } from '../textures/pbrMaterials';
 import { formatTime, splitHighlightSegments } from '../utils/textHighlight';
+import {
+  IconArrowLeft,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconEye,
+  IconEyeOff,
+  IconList,
+  IconPause,
+  IconPlay,
+  IconRewind,
+  IconStar,
+  IconVolume,
+} from './Icons';
 
 interface ListenViewProps {
   episode: Episode;
@@ -14,6 +28,12 @@ interface ListenViewProps {
 const HOLD_SEC = 10;
 const RATES = [1.0, 1.25, 1.5, 0.75];
 
+/**
+ * LexiCast v2.3 At-Home Listen View (Nordic Label Minimalism):
+ * - Balanced 1:1 visual proportion between the left vinyl-on-solid-walnut-shelf
+ *   (268px jacket + sliding LP resting in the machined groove of a 2K PBR-lit Danish
+ *   oiled walnut floating ledge) and the right crisp Helvetica flashcard.
+ */
 export const ListenView: React.FC<ListenViewProps> = ({
   episode,
   episodeIndex,
@@ -22,10 +42,8 @@ export const ListenView: React.FC<ListenViewProps> = ({
   onBack,
 }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [mode, setMode] = useState<'sim' | 'audio'>(episode.audioUrl ? 'audio' : 'sim');
-  const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
+  const [mode] = useState<'sim' | 'audio'>(episode.audioUrl ? 'audio' : 'sim');
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(episode.vocab[0]?.time ?? 0);
   const [dur, setDur] = useState(episode.duration);
@@ -41,8 +59,8 @@ export const ListenView: React.FC<ListenViewProps> = ({
     [episode.artStyle, episode.coverUrl, episodeIndex]
   );
 
-  // Active flashcard matching current playback timestamp
   const activeCard: VocabItem | null = useMemo(() => {
+    if (!episode.vocab.length) return null;
     for (let i = episode.vocab.length - 1; i >= 0; i--) {
       const v = episode.vocab[i];
       if (time >= v.time && time <= v.time + HOLD_SEC) return v;
@@ -54,7 +72,6 @@ export const ListenView: React.FC<ListenViewProps> = ({
     setRevealed(!blind);
   }, [activeCard?.id, blind]);
 
-  // Simulation timer when no MP3 is bound
   useEffect(() => {
     if (!playing || mode !== 'sim') return;
     const timer = window.setInterval(() => {
@@ -70,7 +87,6 @@ export const ListenView: React.FC<ListenViewProps> = ({
     return () => window.clearInterval(timer);
   }, [playing, mode, rateIdx, dur]);
 
-  // Real audio sync
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
@@ -82,13 +98,6 @@ export const ListenView: React.FC<ListenViewProps> = ({
       el.pause();
     }
   }, [playing, mode, rateIdx]);
-
-  // Cleanup local ObjectURL on unmount
-  useEffect(() => {
-    return () => {
-      if (localAudioUrl) URL.revokeObjectURL(localAudioUrl);
-    };
-  }, [localAudioUrl]);
 
   const seek = (sec: number) => {
     const clamped = Math.max(0, Math.min(dur || 1, sec));
@@ -111,21 +120,6 @@ export const ListenView: React.FC<ListenViewProps> = ({
     }
   };
 
-  const handleLocalFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (localAudioUrl) URL.revokeObjectURL(localAudioUrl);
-    const url = URL.createObjectURL(f);
-    setLocalAudioUrl(url);
-    setMode('audio');
-    setPlaying(false);
-    if (audioRef.current) {
-      audioRef.current.src = url;
-      audioRef.current.load();
-    }
-    e.target.value = '';
-  };
-
   const speakWord = (word: string) => {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
@@ -135,15 +129,17 @@ export const ListenView: React.FC<ListenViewProps> = ({
     window.speechSynthesis.speak(u);
   };
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
         setPlaying((p) => !p);
       } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
         jumpStep(1);
       } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
         jumpStep(-1);
       } else if (e.key === 'Escape') {
         if (drawerOpen) setDrawerOpen(false);
@@ -154,196 +150,253 @@ export const ListenView: React.FC<ListenViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const filteredVocab = episode.vocab.filter((v) => drawerFilter === 'all' || starred.has(v.id));
+  const activeAudioSrc = episode.audioUrl || '';
   const pct = dur > 0 ? Math.min(100, (time / dur) * 100) : 0;
+  const drawerItems =
+    drawerFilter === 'star'
+      ? episode.vocab.filter((v) => starred.has(v.id))
+      : episode.vocab;
 
   return (
-    <section className="listen-view">
+    <div className="home-listen-view">
       <audio
         ref={audioRef}
-        src={localAudioUrl || episode.audioUrl || undefined}
+        src={activeAudioSrc || undefined}
         preload="metadata"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
-          if (d && isFinite(d)) {
-            setDur(d);
-            e.currentTarget.currentTime = time;
-          }
+          if (d && Number.isFinite(d)) setDur(Math.round(d));
         }}
         onTimeUpdate={(e) => {
           if (mode === 'audio') setTime(e.currentTarget.currentTime);
         }}
         onEnded={() => setPlaying(false)}
       />
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="audio/*"
-        style={{ display: 'none' }}
-        onChange={handleLocalFile}
-      />
 
-      <header className="listen-top">
-        <button type="button" className="btn-ghost" onClick={onBack}>
-          ← 唱片槽
+      {/* Quiet Icon-Only Top Bar */}
+      <header className="home-listen-top">
+        <button
+          type="button"
+          className="icon-ghost-btn"
+          onClick={onBack}
+          aria-label="返回"
+        >
+          <IconArrowLeft size={18} />
         </button>
+
         <div className="listen-top-right">
           <button
             type="button"
-            className={`btn-ghost ${blind ? 'is-on' : ''}`}
+            className={`icon-ghost-btn ${blind ? 'is-on' : ''}`}
             onClick={() => setBlind((b) => !b)}
+            aria-label={blind ? '关闭自测' : '自测模式'}
           >
-            自测
+            {blind ? <IconEyeOff size={17} /> : <IconEye size={17} />}
           </button>
-          <button type="button" className="btn-ghost" onClick={() => setDrawerOpen(true)}>
-            词表 ({episode.vocab.length})
+          <button
+            type="button"
+            className="icon-ghost-btn"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="词表"
+          >
+            <IconList size={17} />
           </button>
         </div>
       </header>
 
-      <main className="listen-center">
-        {activeCard && (
-          <article key={activeCard.id} className="flashcard">
-            <div className="fc-meta">
-              {activeCard.ts} / {activeCard.pos}
+      {/* Main Balanced Two-Column Stage */}
+      <main className="home-listen-stage">
+        <section className="home-shelf-col">
+          <div className="home-vinyl-unit">
+            <div className={`home-lp-disc ${playing ? 'is-spinning' : ''}`}>
+              <div className="home-lp-label">
+                <span className="hl-spindle" />
+              </div>
             </div>
-            <h1 className="fc-word">{activeCard.word}</h1>
 
-            <div className="fc-meaning-wrap">
-              {revealed ? (
-                <p className="fc-meaning">{activeCard.meaning}</p>
+            <div
+              className="home-jacket"
+              onClick={() => setPlaying((p) => !p)}
+              role="button"
+              tabIndex={0}
+              aria-label={playing ? '暂停' : '播放'}
+            >
+              <img src={coverDataUrl} alt={episode.title} draggable={false} />
+            </div>
+          </div>
+
+          <img
+            className="home-walnut-shelf-img"
+            src="./textures/nordic_shelf.png"
+            alt=""
+            draggable={false}
+          />
+        </section>
+
+        {/* RIGHT: Proportionally Balanced Nordic Flashcard */}
+        <section className="home-flashcard-panel">
+          <div className="home-fc-card">
+            <div className="home-fc-body">
+              {activeCard ? (
+                <div key={activeCard.id} className="flashcard home-flashcard-inner">
+                  <div className="fc-meta">{activeCard.pos}</div>
+                  <h1 className="fc-word home-fc-word">{activeCard.word}</h1>
+
+                  <div className="fc-meaning-wrap">
+                    {revealed ? (
+                      <p className="fc-meaning">{activeCard.meaning}</p>
+                    ) : (
+                      <button
+                        type="button"
+                        className="icon-circle-btn"
+                        onClick={() => setRevealed(true)}
+                        aria-label="显示释义"
+                      >
+                        <IconEye size={16} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="fc-context home-fc-context">
+                    {activeCard.prev && <p className="fc-prev">{activeCard.prev}</p>}
+                    <p className="fc-target">
+                      {splitHighlightSegments(activeCard.target, activeCard.word).map((seg, i) =>
+                        seg.hit ? (
+                          <span key={i} className="word-pop">
+                            {seg.text}
+                          </span>
+                        ) : (
+                          <React.Fragment key={i}>{seg.text}</React.Fragment>
+                        )
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="fc-actions home-fc-actions">
+                    <button
+                      type="button"
+                      className="icon-circle-btn"
+                      onClick={() => seek(Math.max(0, activeCard.time - 3))}
+                      aria-label="回听 3 秒"
+                    >
+                      <IconRewind size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-circle-btn"
+                      onClick={() => speakWord(activeCard.word)}
+                      aria-label="朗读"
+                    >
+                      <IconVolume size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-circle-btn ${starred.has(activeCard.id) ? 'is-starred' : ''}`}
+                      onClick={() => onToggleStar(activeCard.id)}
+                      aria-label={starred.has(activeCard.id) ? '取消收藏' : '收藏'}
+                    >
+                      <IconStar size={16} filled={starred.has(activeCard.id)} />
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <button type="button" className="fc-reveal" onClick={() => setRevealed(true)}>
-                  显示释义
-                </button>
+                <div className="home-fc-idle">
+                  {episode.vocab.length > 0 && (
+                    <button
+                      type="button"
+                      className="icon-circle-btn"
+                      onClick={() => jumpStep(1)}
+                      aria-label="下一个词汇"
+                    >
+                      <IconChevronRight size={18} />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
-            <div className="fc-context">
-              <p className="fc-prev">{activeCard.prev}</p>
-              <p className="fc-target">
-                {splitHighlightSegments(activeCard.target, activeCard.word, activeCard.surface).map(
-                  (seg, i) =>
-                    seg.hit ? (
-                      <span key={i} className="word-pop">
-                        {seg.text}
-                      </span>
-                    ) : (
-                      <React.Fragment key={i}>{seg.text}</React.Fragment>
-                    )
-                )}
-              </p>
-            </div>
-
-            <div className="fc-actions">
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => {
-                  seek(Math.max(0, activeCard.time - 3));
-                  setPlaying(true);
-                }}
-              >
-                回听 3 秒
-              </button>
-              <button type="button" className="btn-ghost" onClick={() => speakWord(activeCard.word)}>
-                朗读
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{ color: starred.has(activeCard.id) ? 'var(--signal)' : undefined }}
-                onClick={() => onToggleStar(activeCard.id)}
-              >
-                {starred.has(activeCard.id) ? '已收藏' : '收藏'}
-              </button>
-            </div>
-          </article>
-        )}
-      </main>
-
-      <footer className="listen-dock">
-        <div className="dock-inner">
-          <div className="rail-wrap">
-            {hoverTip && <span className="rail-tip">{hoverTip}</span>}
-            <div className="rail-bg">
-              <div className="rail-fill" style={{ width: `${pct}%` }} />
-            </div>
-            <div className="rail-dots">
-              {episode.vocab.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  className="v-dot"
-                  style={{ left: `${Math.min(100, (v.time / (dur || 1)) * 100)}%` }}
-                  onMouseEnter={() => setHoverTip(`${v.ts} ${v.word}`)}
-                  onMouseLeave={() => setHoverTip(null)}
-                  onClick={() => seek(v.time)}
-                  aria-label={`${v.ts} ${v.word}`}
+            {/* Minimalist Scrubber & Icon Transport */}
+            <footer className="home-fc-dock">
+              <div className="rail-wrap">
+                {hoverTip && <div className="rail-tip">{hoverTip}</div>}
+                <div className="rail-bg">
+                  <div className="rail-fill" style={{ width: `${pct}%` }} />
+                </div>
+                <div className="rail-dots">
+                  {episode.vocab.map((v) => {
+                    const left = dur > 0 ? (v.time / dur) * 100 : 0;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className="v-dot"
+                        style={{ left: `${left}%` }}
+                        onMouseEnter={() => setHoverTip(v.word)}
+                        onMouseLeave={() => setHoverTip(null)}
+                        onClick={() => seek(v.time)}
+                        aria-label={v.word}
+                      />
+                    );
+                  })}
+                </div>
+                <input
+                  type="range"
+                  className="swiss-scrubber"
+                  min={0}
+                  max={dur || 1}
+                  step={0.5}
+                  value={time}
+                  onChange={(e) => seek(Number(e.target.value))}
                 />
-              ))}
-            </div>
-            <input
-              type="range"
-              className="swiss-scrubber"
-              min={0}
-              max={dur || 1}
-              step={0.5}
-              value={time}
-              onChange={(e) => seek(parseFloat(e.target.value))}
-              aria-label="播放进度"
-            />
-          </div>
+              </div>
 
-          <div className="dock-controls">
-            <button
-              type="button"
-              className="mini-sleeve-btn"
-              onClick={() => fileInputRef.current?.click()}
-              title="点击挂载本地 MP3 音频"
-            >
-              <img src={coverDataUrl} alt={episode.title} className="mini-sleeve-img" />
-              <div>
-                <div className="mini-sleeve-title">{episode.title}</div>
-                <div className="mini-sleeve-sub">
-                  {mode === 'audio' ? '真声已同步' : '挂载本地 MP3'}
+              <div className="home-dock-row">
+                <div className="home-dock-left">
+                  <button
+                    type="button"
+                    className="play-circle"
+                    onClick={() => setPlaying((p) => !p)}
+                    aria-label={playing ? '暂停' : '播放'}
+                  >
+                    {playing ? <IconPause size={15} /> : <IconPlay size={15} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-circle-btn"
+                    onClick={() => jumpStep(-1)}
+                    aria-label="上一词"
+                  >
+                    <IconChevronLeft size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-circle-btn"
+                    onClick={() => jumpStep(1)}
+                    aria-label="下一词"
+                  >
+                    <IconChevronRight size={16} />
+                  </button>
+                </div>
+
+                <div className="time-right">
+                  <span>
+                    {formatTime(time)} / {formatTime(dur)}
+                  </span>
+                  <button
+                    type="button"
+                    className="rate-pill"
+                    onClick={() => setRateIdx((r) => (r + 1) % RATES.length)}
+                  >
+                    {RATES[rateIdx]}×
+                  </button>
                 </div>
               </div>
-            </button>
-
-            <div className="transport-center">
-              <button type="button" className="icon-btn" onClick={() => jumpStep(-1)} aria-label="上一词">
-                ◀
-              </button>
-              <button
-                type="button"
-                className="play-circle"
-                onClick={() => setPlaying((p) => !p)}
-                aria-label={playing ? '暂停' : '播放'}
-              >
-                {playing ? '❚❚' : '▶'}
-              </button>
-              <button type="button" className="icon-btn" onClick={() => jumpStep(1)} aria-label="下一词">
-                ▶
-              </button>
-            </div>
-
-            <div className="time-right">
-              <span>
-                {formatTime(time)} / {formatTime(dur)}
-              </span>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => setRateIdx((i) => (i + 1) % RATES.length)}
-              >
-                {RATES[rateIdx]}x
-              </button>
-            </div>
+            </footer>
           </div>
-        </div>
-      </footer>
+        </section>
+      </main>
 
+      {/* Quiet Slide-out Vocabulary Drawer */}
       {drawerOpen && (
         <>
           <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />
@@ -352,28 +405,35 @@ export const ListenView: React.FC<ListenViewProps> = ({
               <div className="drawer-tabs">
                 <button
                   type="button"
-                  className={`btn-ghost ${drawerFilter === 'all' ? 'is-on' : ''}`}
+                  className={`icon-ghost-btn ${drawerFilter === 'all' ? 'is-on' : ''}`}
                   onClick={() => setDrawerFilter('all')}
+                  aria-label="全部词汇"
                 >
-                  全部
+                  <IconList size={16} />
                 </button>
                 <button
                   type="button"
-                  className={`btn-ghost ${drawerFilter === 'star' ? 'is-on' : ''}`}
+                  className={`icon-ghost-btn ${drawerFilter === 'star' ? 'is-on' : ''}`}
                   onClick={() => setDrawerFilter('star')}
+                  aria-label="已收藏词汇"
                 >
-                  已收藏 ({starred.size})
+                  <IconStar size={16} filled={drawerFilter === 'star'} />
                 </button>
               </div>
-              <button type="button" className="btn-ghost" onClick={() => setDrawerOpen(false)}>
-                关闭
+              <button
+                type="button"
+                className="icon-ghost-btn"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="关闭"
+              >
+                <IconClose size={17} />
               </button>
             </div>
             <div className="drawer-list">
-              {filteredVocab.length === 0 ? (
-                <div className="drawer-empty">暂无词条</div>
+              {drawerItems.length === 0 ? (
+                <div className="drawer-empty">—</div>
               ) : (
-                filteredVocab.map((v) => (
+                drawerItems.map((v) => (
                   <button
                     key={v.id}
                     type="button"
@@ -383,11 +443,8 @@ export const ListenView: React.FC<ListenViewProps> = ({
                       setDrawerOpen(false);
                     }}
                   >
-                    <div>
-                      <span className="dr-word">{v.word}</span>
-                      <span className="dr-meaning">{v.meaning}</span>
-                    </div>
-                    <span className="dr-ts">{v.ts}</span>
+                    <span className="dr-word">{v.word}</span>
+                    <span className="dr-meaning">{v.meaning}</span>
                   </button>
                 ))
               )}
@@ -395,6 +452,6 @@ export const ListenView: React.FC<ListenViewProps> = ({
           </aside>
         </>
       )}
-    </section>
+    </div>
   );
 };

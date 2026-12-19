@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { WalnutPBRSet } from '../textures/pbrMaterials';
 
@@ -7,131 +7,237 @@ interface WalnutCrateProps {
 }
 
 /**
- * 3D Dovetail-Joint Oiled American Walnut Record Flip-Bin Crate.
- * Crafted with sloped side walls, real alternating end-grain dovetail corner pins,
- * recessed dark wool-felt interior floor, and beveled top rim.
+ * Museum-Grade Sculptural Oiled American Walnut Vinyl Crate:
+ * - Iconic tall-back, sweeping-slope trapezoid side walls (strictly aligned with reference silhouette)
+ * - Beveled solid walnut planks catching crisp studio specular highlights
+ * - Real Poly Haven CC0 2K Walnut Veneer PBR (Diffuse, Normal, Roughness, AO)
+ * - Flush alternating espresso end-grain dovetail corner fingers
+ * - Full dark charcoal wool felt interior lining (floor + inner side walls) for lush shadow contrast
  */
 export const WalnutCrate: React.FC<WalnutCrateProps> = ({ pbr }) => {
-  // Sloped side-wall extruded profile matching the classic record-store flip-bin silhouette
+  // Sculptural sloped side wall (tall 1.56 back with flat rear shoulder -> sweeping diagonal down to 0.72 front)
   const sideWallGeo = useMemo(() => {
     const shape = new THREE.Shape();
-    // Local X: Z-depth from back (-1.45) to front (+1.45)
-    // Local Y: height from bottom (0) to sloped top (back 1.48 -> front 0.84)
-    shape.moveTo(-1.45, 0);
-    shape.lineTo(1.45, 0);
-    shape.lineTo(1.45, 0.84);
-    shape.lineTo(-1.45, 1.46);
+    shape.moveTo(-1.12, 0);
+    shape.lineTo(1.12, 0);
+    shape.lineTo(1.12, 0.72);
+    shape.lineTo(-0.76, 1.56);
+    shape.lineTo(-1.12, 1.56);
     shape.closePath();
 
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.11,
+      depth: 0.088,
       bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.012,
-      bevelSegments: 2,
+      bevelThickness: 0.008,
+      bevelSize: 0.007,
+      bevelSegments: 3,
     });
-    // Rotate so shape's X aligns with world Z, and extrusion thickness aligns with world X
-    geo.rotateY(Math.PI / 2);
+    geo.rotateY(-Math.PI / 2);
+    return geo;
+  }, []);
+
+  // Matching recessed dark charcoal felt inner side liner
+  const innerFeltSideGeo = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-1.02, 0.08);
+    shape.lineTo(1.02, 0.08);
+    shape.lineTo(1.02, 0.66);
+    shape.lineTo(-0.74, 1.48);
+    shape.lineTo(-1.02, 1.48);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.012,
+      bevelEnabled: false,
+    });
+    geo.rotateY(-Math.PI / 2);
+    return geo;
+  }, []);
+
+  // Beveled front wall
+  const frontWallGeo = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-1.175, 0);
+    shape.lineTo(1.175, 0);
+    shape.lineTo(1.175, 0.715);
+    shape.lineTo(-1.175, 0.715);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.082,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.006,
+      bevelSegments: 3,
+    });
+    return geo;
+  }, []);
+
+  // Beveled tall back wall
+  const backWallGeo = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-1.175, 0);
+    shape.lineTo(1.175, 0);
+    shape.lineTo(1.175, 1.555);
+    shape.lineTo(-1.175, 1.555);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.082,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.006,
+      bevelSegments: 3,
+    });
     return geo;
   }, []);
 
   const longMat = useMemo(
     () =>
       new THREE.MeshPhysicalMaterial({
+        color: pbr.isPhotoPBR ? '#8A6348' : '#7A5134',
         map: pbr.longGrainMap,
-        bumpMap: pbr.bumpMap,
+        normalMap: pbr.normalMap ?? null,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        bumpMap: pbr.normalMap ? null : pbr.bumpMap,
         bumpScale: 0.008,
         roughnessMap: pbr.roughnessMap,
-        roughness: 0.52,
+        roughness: pbr.isPhotoPBR ? 0.54 : 0.56,
+        aoMap: pbr.aoMap ?? null,
+        aoMapIntensity: 0.65,
         metalness: 0.02,
-        clearcoat: 0.24,
+        clearcoat: 0.22,
         clearcoatRoughness: 0.36,
       }),
     [pbr]
   );
 
+  // Rich espresso end-grain for authentic dovetail corner contrast
   const endGrainMat = useMemo(
     () =>
       new THREE.MeshPhysicalMaterial({
+        color: pbr.isPhotoPBR ? '#382012' : '#321B0E',
         map: pbr.endGrainMap,
-        bumpMap: pbr.bumpMap,
-        bumpScale: 0.012,
-        roughness: 0.62,
-        metalness: 0.02,
-        clearcoat: 0.16,
+        normalMap: pbr.normalMap ?? null,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: pbr.roughnessMap,
+        roughness: 0.82,
+        aoMap: pbr.aoMap ?? null,
+        aoMapIntensity: 0.7,
+        metalness: 0.01,
+        clearcoat: 0.06,
       }),
     [pbr]
   );
 
-  // Dovetail corner pins along front-left, front-right, back-left, back-right seams
-  const frontPins = [0.1, 0.26, 0.42, 0.58, 0.74];
-  const backPins = [0.12, 0.32, 0.52, 0.72, 0.92, 1.12, 1.32];
+  // Deep charcoal acoustic wool felt interior
+  const feltMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#1C1917',
+        normalMap: pbr.feltNormalMap ?? null,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.97,
+        metalness: 0.0,
+      }),
+    [pbr.feltNormalMap]
+  );
+
+  useEffect(() => {
+    return () => {
+      longMat.dispose();
+      endGrainMat.dispose();
+      feltMat.dispose();
+      sideWallGeo.dispose();
+      innerFeltSideGeo.dispose();
+      frontWallGeo.dispose();
+      backWallGeo.dispose();
+    };
+  }, [longMat, endGrainMat, feltMat, sideWallGeo, innerFeltSideGeo, frontWallGeo, backWallGeo]);
+
+  // Crisp alternating mortise/tenon dovetail fingers along front & back vertical corners
+  const frontPins = [0.065, 0.205, 0.345, 0.485, 0.625];
+  const backPins = [0.08, 0.24, 0.40, 0.56, 0.72, 0.88, 1.04, 1.20, 1.36, 1.50];
 
   return (
-    <group position={[0, -0.78, 0]}>
-      {/* Base solid floor */}
-      <mesh position={[0, 0.055, 0]} receiveShadow castShadow material={longMat}>
-        <boxGeometry args={[2.56, 0.11, 2.9]} />
+    <group position={[0, -0.62, 0]}>
+      {/* Solid walnut bottom floor */}
+      <mesh position={[0, 0.044, 0]} receiveShadow castShadow material={longMat}>
+        <boxGeometry args={[2.36, 0.088, 2.24]} />
       </mesh>
 
-      {/* Recessed dark acoustic felt pad inside the crate */}
-      <mesh position={[0, 0.114, 0]} receiveShadow>
-        <boxGeometry args={[2.32, 0.012, 2.66]} />
-        <meshStandardMaterial color="#1B1917" roughness={0.95} />
+      {/* Deep charcoal wool felt interior floor & inner side walls */}
+      <mesh position={[0, 0.092, 0]} receiveShadow material={feltMat}>
+        <boxGeometry args={[2.16, 0.012, 2.04]} />
+      </mesh>
+      <mesh geometry={innerFeltSideGeo} material={feltMat} position={[-1.084, 0, 0]} receiveShadow />
+      <mesh geometry={innerFeltSideGeo} material={feltMat} position={[1.096, 0, 0]} receiveShadow />
+      <mesh position={[0, 0.78, -1.022]} receiveShadow material={feltMat}>
+        <boxGeometry args={[2.16, 1.38, 0.012]} />
       </mesh>
 
-      {/* Front low walnut wall */}
-      <mesh position={[0, 0.42, 1.395]} castShadow receiveShadow material={longMat}>
-        <boxGeometry args={[2.56, 0.84, 0.11]} />
-      </mesh>
+      {/* Beveled Front Low Walnut Wall */}
+      <mesh
+        geometry={frontWallGeo}
+        material={longMat}
+        position={[0, 0, 1.036]}
+        castShadow
+        receiveShadow
+      />
 
-      {/* Back tall walnut wall */}
-      <mesh position={[0, 0.73, -1.395]} castShadow receiveShadow material={longMat}>
-        <boxGeometry args={[2.56, 1.46, 0.11]} />
-      </mesh>
+      {/* Beveled Tall Back Walnut Wall */}
+      <mesh
+        geometry={backWallGeo}
+        material={longMat}
+        position={[0, 0, -1.118]}
+        castShadow
+        receiveShadow
+      />
 
-      {/* Left & Right sloped walnut side walls */}
+      {/* Left & Right Sculptural Sloped Walnut Side Walls */}
       <mesh
         geometry={sideWallGeo}
         material={longMat}
-        position={[-1.28, 0, 0]}
+        position={[-1.096, 0, 0]}
         castShadow
         receiveShadow
       />
       <mesh
         geometry={sideWallGeo}
         material={longMat}
-        position={[1.17, 0, 0]}
+        position={[1.184, 0, 0]}
         castShadow
         receiveShadow
       />
 
-      {/* Interlocking End-Grain Dovetail Joint Pins (Front Corners) */}
+      {/* Flush Interlocking End-Grain Dovetail Fingers (Front Corners) */}
       {frontPins.map((y, idx) => (
         <React.Fragment key={`fp-${idx}`}>
-          <mesh position={[-1.23, y, 1.452]} material={endGrainMat}>
-            <boxGeometry args={[0.105, 0.078, 0.012]} />
+          {/* Front face end-grain pins */}
+          <mesh position={[-1.136, y, 1.124]} material={endGrainMat} castShadow>
+            <boxGeometry args={[0.094, 0.068, 0.008]} />
           </mesh>
-          <mesh position={[1.23, y, 1.452]} material={endGrainMat}>
-            <boxGeometry args={[0.105, 0.078, 0.012]} />
+          <mesh position={[1.136, y, 1.124]} material={endGrainMat} castShadow>
+            <boxGeometry args={[0.094, 0.068, 0.008]} />
           </mesh>
-          <mesh position={[-1.288, y + 0.078, 1.395]} material={endGrainMat}>
-            <boxGeometry args={[0.012, 0.078, 0.105]} />
+          {/* Side face alternating end-grain tails */}
+          <mesh position={[-1.190, y + 0.068, 1.076]} material={endGrainMat} castShadow>
+            <boxGeometry args={[0.008, 0.068, 0.094]} />
           </mesh>
-          <mesh position={[1.288, y + 0.078, 1.395]} material={endGrainMat}>
-            <boxGeometry args={[0.012, 0.078, 0.105]} />
+          <mesh position={[1.190, y + 0.068, 1.076]} material={endGrainMat} castShadow>
+            <boxGeometry args={[0.008, 0.068, 0.094]} />
           </mesh>
         </React.Fragment>
       ))}
 
-      {/* Interlocking End-Grain Dovetail Joint Pins (Back Corners) */}
+      {/* Interlocking End-Grain Dovetail Fingers (Tall Back Corners) */}
       {backPins.map((y, idx) => (
         <React.Fragment key={`bp-${idx}`}>
-          <mesh position={[-1.288, y, -1.395]} material={endGrainMat}>
-            <boxGeometry args={[0.012, 0.088, 0.105]} />
+          <mesh position={[-1.190, y, -1.076]} material={endGrainMat}>
+            <boxGeometry args={[0.008, 0.074, 0.094]} />
           </mesh>
-          <mesh position={[1.288, y, -1.395]} material={endGrainMat}>
-            <boxGeometry args={[0.012, 0.088, 0.105]} />
+          <mesh position={[1.190, y, -1.076]} material={endGrainMat}>
+            <boxGeometry args={[0.008, 0.074, 0.094]} />
           </mesh>
         </React.Fragment>
       ))}

@@ -6,6 +6,7 @@ export interface VocabItem {
   surface?: string;
   pos: string;
   meaning: string;
+  speaker?: string;
   prev: string;
   target: string;
 }
